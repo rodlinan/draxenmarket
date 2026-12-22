@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#000000">
+  <meta name="description" content="Herramientas de mercado y logística para Albion Online Américas (West).">
+  <title>DRAXEN MARKET — Albion Online West</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div id="welcome" class="welcome-screen">
+    <div class="welcome-inner">
+      <img class="guild-logo-hero" src="/assets/draxen-guild-logo.png" alt="Logo del gremio DRAXEN">
+      <p class="eyebrow">ALBION ONLINE · AMÉRICAS (WEST)</p>
+      <h1>DRAXEN</h1>
+      <p class="welcome-subtitle">MARKET</p>
+      <button class="button button-primary button-continue" id="continue-button" type="button">CONTINUAR</button>
+      <p class="welcome-foot">DATOS DE WEST · FUENTES VERIFICABLES</p>
+    </div>
+  </div>
+
+  <div id="app" class="app-shell" hidden>
+    <header class="topbar">
+      <button class="wordmark" data-route="home" aria-label="Ir al menú principal" type="button"><span>DRAXEN <small>MARKET</small></span></button>
+      <div class="server-status"><span class="status-dot" aria-hidden="true"></span><span>AMÉRICAS · WEST</span></div>
+      <button class="menu-toggle" id="menu-toggle" type="button" aria-expanded="false" aria-controls="sidebar">MENÚ</button>
+    </header>
+    <div class="workspace">
+      <aside class="sidebar" id="sidebar" aria-label="Navegación principal">
+        <img class="guild-logo-image" src="/assets/draxen-guild-logo.png" alt="Logo del gremio DRAXEN">
+        <p class="nav-caption">NAVEGACIÓN</p>
+        <nav id="main-nav" class="main-nav"></nav>
+        <div class="sidebar-foot"><span class="status-dot"></span> Datos en vivo · West<br><span class="muted-small">Precios pueden estar ausentes o antiguos.</span></div>
+      </aside>
+      <main id="main-content" class="main-content" tabindex="-1">
+        <div class="page-heading">
+          <div>
+            <p class="eyebrow" id="page-kicker">DRAXEN MARKET</p>
+            <h2 id="page-title">Menú principal</h2>
+          </div>
+          <button class="button button-back" id="back-button" type="button" hidden>‹ VOLVER</button>
+        </div>
+        <nav class="breadcrumb" id="breadcrumb" aria-label="Ruta de navegación"></nav>
+        <div id="page-body"></div>
+      </main>
+    </div>
+    <footer class="site-footer"><span>DRAXEN MARKET</span><span>Precios: Albion Online Data Project · West</span></footer>
+  </div>
+  <div id="toast-region" class="toast-region" aria-live="polite"></div>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
