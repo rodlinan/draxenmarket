@@ -1,6 +1,10 @@
 import { dijkstra, isStale, normalizeText, scoreCatalog, zoneLabel } from "/domain.js";
 
 const MODULES = [
+  { id: "builds", title: "Builds", hint: "Equipos usados en kills reales" },
+  { id: "guides", title: "Guías", hint: "Principiantes y videos" },
+  { id: "kills", title: "Killboard", hint: "Ranking de kills por fama" },
+  { id: "battles", title: "Batallas ZvZ", hint: "Jugadores, muertes y gremios" },
   { id: "market", title: "Mercado", hint: "Precios West por ciudad" },
   { id: "opportunities", title: "Oportunidades", hint: "Mejoras con recetas verificadas" },
   { id: "refining", title: "Refinamiento", hint: "Recetas y coste de insumos" },
@@ -29,7 +33,7 @@ const app = document.querySelector("#app");
 const pageBody = document.querySelector("#page-body");
 const mainContent = document.querySelector("#main-content");
 const nav = document.querySelector("#main-nav");
-const titles = { home: "Menú principal", market: "Mercado", opportunities: "Oportunidades", refining: "Refinamiento", crafting: "Crafteo", food: "Comida y pociones", calculadoras: "Calculadoras", transport: "Transporte", routes: "Rutas", ai: "DRAXEN AI" };
+const titles = { kills: "Killboard", battles: "Batallas ZvZ", builds: "Builds", guides: "Guías", home: "Menú principal", market: "Mercado", opportunities: "Oportunidades", refining: "Refinamiento", crafting: "Crafteo", food: "Comida y pociones", calculadoras: "Calculadoras", transport: "Transporte", routes: "Rutas", ai: "DRAXEN AI" };
 
 function esc(value = "") { return String(value).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]); }
 function fmt(value) { return new Intl.NumberFormat("es-419", { maximumFractionDigits: 0 }).format(value); }
@@ -109,6 +113,9 @@ function renderPage(route) {
   if (route === "home") renderHome();
   else if (route === "routes") renderRoutes();
   else if (route === "ai") renderAI();
+  else if (route === "builds") renderBuilds();
+  else if (route === "guides") renderGuides();
+  else if (route === "kills" || route === "battles") renderFeed(route);
   else renderModule(route);
 }
 
@@ -196,7 +203,7 @@ function renderMarketDetail(route) {
   <div class="item-screen"><div class="item-card-big"><img src="${esc(idImage(id))}" alt="${esc(item.name)}" onerror="this.hidden=true">
   <h3>${esc(item.name)} <b>T${item.tier}.${s.enchant}</b></h3>
   <div class="chips">${tiers.map((t) => chip("tier-chip", t, t === item.tier, `T${t}`)).join("")}</div>
-  <details class="ench"><summary>▼ Encantamiento .${s.enchant}</summary><div class="chips">${[0, ...(item.enchantLevels || [])].map((l) => chip("ench-chip", l, l === s.enchant, `.${l}`)).join("")}</div></details>
+  <details class="ench"><summary>Encantamiento .${s.enchant}</summary><div class="chips">${[0, ...(item.enchantLevels || [])].map((l) => chip("ench-chip", l, l === s.enchant, `.${l}`)).join("")}</div></details>
   <label>Calidad <select class="select" data-action="quality" data-module="${route}">${QUALITY.slice(0, item.maxQuality || 5).map(([n, l]) => `<option value="${n}" ${s.quality === n ? "selected" : ""}>${l}</option>`).join("")}</select></label></div>
   <div class="price-board"><h2>PRECIOS</h2><div id="price-result-${route}">${s.prices ? priceTable(s.prices) : `<div class="loading">Cargando precios…</div>`}</div>
   <button type="button" class="button button-primary" data-action="market-price" data-module="${route}">Actualizar ahora</button></div></div><img class="corner-logo" src="/assets/draxen-guild-logo.png" alt="Draxen">`;
@@ -448,10 +455,10 @@ function drawMap(selectedPath) {
   const routeIds = new Set(selectedPath?.path.map((n) => n.id) || []);
   const circles = nodes.map((n) => {
     const selected = routeIds.has(n.id); const city = n.type.startsWith("PLAYERCITY_"); const radius = selected ? 4.3 : city ? 3.2 : 1.45;
-    const label = selected || ["Bridgewatch", "Martlock", "Thetford", "Fort Sterling", "Lymhurst", "Caerleon", "Brecilien", "Arthur's Rest", "Merlyn's Rest", "Morgana's Rest"].includes(n.name);
-    return `<circle cx="${x(n.x).toFixed(1)}" cy="${y(n.y).toFixed(1)}" r="${radius}" fill="${routeColors(n.zone)}" stroke="${selected ? "#fff" : "#111"}" stroke-width="${selected ? 1.2 : .45}"><title>${esc(n.name)} · ${zoneLabel(n.zone)}</title></circle>${label ? `<text x="${(x(n.x) + 5).toFixed(1)}" y="${(y(n.y) - 4).toFixed(1)}" fill="${selected ? "#fff" : "#aaa"}" font-size="${selected ? 10 : 8}" font-family="Arial">${esc(n.name)}</text>` : ""}`;
+    const label = state.routeZoom >= 3 || selected || ["Bridgewatch", "Martlock", "Thetford", "Fort Sterling", "Lymhurst", "Caerleon", "Brecilien", "Arthur's Rest", "Merlyn's Rest", "Morgana's Rest"].includes(n.name);
+    return `<circle cx="${x(n.x).toFixed(1)}" cy="${y(n.y).toFixed(1)}" r="${radius}" fill="${routeColors(n.zone)}" stroke="${selected ? "#fff" : "#111"}" stroke-width="${selected ? 1.2 : .45}"><title>${esc(n.name)} · ${zoneLabel(n.zone)}</title></circle>${label ? `<text x="${(x(n.x) + 5).toFixed(1)}" y="${(y(n.y) - 4).toFixed(1)}" fill="${selected ? "#fff" : "#aaa"}" font-size="${(selected ? 12 : 9) / Math.sqrt(state.routeZoom)}" font-family="Arial">${esc(n.name)}</text>` : ""}`;
   }).join("");
-  stage.innerHTML = `<svg class="world-map" viewBox="0 0 ${width} ${height}" role="img" aria-label="Mapa del mundo de Albion Online basado en posiciones y conexiones de ao-data"><g id="map-content" transform="translate(${(width * (1 - state.routeZoom) / 2).toFixed(1)} ${(height * (1 - state.routeZoom) / 2).toFixed(1)}) scale(${state.routeZoom})">${lines}${circles}</g></svg><div class="map-legend">${[["blue", "Zona azul"], ["yellow", "Zona amarilla"], ["red", "Zona roja"], ["black", "Zona negra"], ["city", "Ciudad"]].map(([z, label]) => `<span class="legend-item"><span class="legend-dot" style="background:${routeColors(z)}"></span>${label}</span>`).join("")}</div>`;
+  stage.innerHTML = `<div style="overflow:auto;max-height:70vh"><svg class="world-map" style="width:${state.routeZoom * 100}%;max-width:none;height:auto" viewBox="0 0 ${width} ${height}" role="img" aria-label="Mapa del mundo de Albion Online basado en posiciones y conexiones de ao-data"><g id="map-content">${lines}${circles}</g></svg></div><div class="map-legend">${[["blue", "Zona azul"], ["yellow", "Zona amarilla"], ["red", "Zona roja"], ["black", "Zona negra"], ["city", "Ciudad"]].map(([z, label]) => `<span class="legend-item"><span class="legend-dot" style="background:${routeColors(z)}"></span>${label}</span>`).join("")}</div>`;
 }
 
 mainContent.addEventListener("click", async (event) => {
@@ -472,7 +479,7 @@ mainContent.addEventListener("click", async (event) => {
   if (action === "transport-calc") await consultTransport(route);
   if (action === "route-calc") calculateRoutes();
   if (action === "route-mode") { state.routeMode = button.dataset.mode; calculateRoutes(); }
-  if (action === "zoom-in" || action === "zoom-out") { state.routeZoom = Math.max(1, Math.min(4, state.routeZoom + (action === "zoom-in" ? .35 : -.35))); drawMap(state.routes?.[state.routeMode]); }
+  if (action === "zoom-in" || action === "zoom-out") { state.routeZoom = Math.max(1, Math.min(8, state.routeZoom + (action === "zoom-in" ? 1 : -1))); drawMap(state.routes?.[state.routeMode]); }
   if (action === "ai-select") {
     const id = button.dataset.id; const enchant = Number(button.dataset.enchant || 0);
     try { const result = await api(`/api/catalog?q=${encodeURIComponent(id)}&limit=3`); const item = result.results.find((x) => x.id === id); if (!item) throw new Error("Objeto no localizado"); await answerPrice(item, enchant); }
@@ -510,3 +517,48 @@ window.addEventListener("popstate", () => { const route = location.hash.replace(
 if (location.hash) { const route = location.hash.replace(/^#\//, ""); setWelcomeDone(); navigate(route, false); }
 
 setInterval(() => { if (!document.hidden && pageBody.classList.contains("item-view")) consultMarket("market", true); }, 180000);
+
+async function renderFeed(route, silent = false) {
+  if (!silent) pageBody.innerHTML = `<div class="loading">Cargando datos de Albion West…</div>`;
+  try {
+    const data = await api(`/api/feed?type=${route === "kills" ? "events" : "battles"}`);
+    if (state.route !== route) return;
+    const who = (p) => `<b>${esc(p?.Name || "—")}</b><small>${esc(p?.GuildName || "Sin gremio")} · IP ${Math.round(p?.AverageItemPower || 0)}</small>`;
+    const when = (d) => esc(new Date(d).toLocaleString("es-419"));
+    let cards;
+    if (route === "kills") {
+      cards = [...data.rows].sort((a, b) => b.TotalVictimKillFame - a.TotalVictimKillFame).map((k, i) => `<li class="feed"><span class="rank">#${i + 1}</span><div>${who(k.Killer)}</div><span>⚔</span><div>${who(k.Victim)}</div><div><b>${fmt(k.TotalVictimKillFame || 0)} fama</b><small>${when(k.TimeStamp)}</small></div></li>`);
+    } else {
+      cards = [...data.rows].sort((a, b) => Object.keys(b.players || {}).length - Object.keys(a.players || {}).length).map((b) => {
+        const guilds = Object.values(b.guilds || {}).sort((x, y) => y.killFame - x.killFame).slice(0, 4).map((g) => `${esc(g.name)} (${g.kills}/${g.deaths})`).join(" · ");
+        return `<li class="feed battle"><div><b>${Object.keys(b.players || {}).length} jugadores · ${b.totalKills || 0} muertes · ${fmt(b.totalFame || 0)} fama</b><small>${when(b.startTime)}</small><small>${guilds || "Sin gremios"} — kills/muertes</small></div></li>`;
+      });
+    }
+    pageBody.innerHTML = `<p class="inline-note">${route === "kills" ? "Ranking de las kills más recientes, ordenadas por fama." : "Batallas recientes, ordenadas por cantidad de jugadores."} Se actualiza cada minuto. Fuente: API pública de Albion (West). Consultado: ${when(data.fetchedAt)}</p><ul class="feed-list">${cards.join("") || "<li>Sin datos por ahora.</li>"}</ul>`;
+  } catch (e) {
+    if (!silent) pageBody.innerHTML = `<div class="notice error">${esc(e.message)}</div>`;
+  }
+}
+setInterval(() => { if (!document.hidden && (state.route === "kills" || state.route === "battles")) renderFeed(state.route, true); }, 60000);
+
+const BUILD_TYPES = [["solo", "Solo (1)", 1, 1], ["small", "Grupo pequeño (2–7)", 2, 7], ["group", "Grupo (8–20)", 8, 20], ["zvz", "ZvZ (21+)", 21, 1e9]];
+async function renderBuilds(type = "solo") {
+  pageBody.innerHTML = `<div class="loading">Cargando builds…</div>`;
+  try {
+    const data = await api("/api/feed?type=events");
+    if (state.route !== "builds") return;
+    const [, , min, max] = BUILD_TYPES.find((t) => t[0] === type);
+    const cards = data.rows.filter((k) => { const n = k.numberOfParticipants || 1; return n >= min && n <= max && k.Killer?.Equipment?.MainHand; }).map((k) => {
+      const e = k.Killer.Equipment;
+      const slots = [["Arma", e.MainHand], ["Secundaria", e.OffHand], ["Cabeza", e.Head], ["Pecho", e.Armor], ["Pies", e.Shoes], ["Capa", e.Cape], ["Comida", e.Food], ["Poción", e.Potion]];
+      return `<li class="build"><b>IP ${Math.round(k.Killer.AverageItemPower || 0)}</b> · ${fmt(k.TotalVictimKillFame || 0)} fama<div>${slots.filter(([, i]) => i).map(([label, i]) => `<figure><img src="${esc(idImage(i.Type))}" alt="${esc(i.Type)}" title="${esc(i.Type)}" loading="lazy"><figcaption>${label}<br>T${esc(i.Type.match(/^T(\d)/)?.[1] || "?")}.${esc(i.Type.split("@")[1] || "0")}</figcaption></figure>`).join("")}</div></li>`;
+    });
+    pageBody.innerHTML = `<div class="chips">${BUILD_TYPES.map(([id, label]) => `<button type="button" class="chip${id === type ? " on" : ""}" data-build="${id}">${label}</button>`).join("")}</div><p class="inline-note">Equipos de quienes consiguieron las kills más recientes (West), agrupados por número de participantes. La API no informa las habilidades elegidas.</p><ul class="feed-list">${cards.join("") || "<li>No hay kills recientes de este tipo. Prueba más tarde.</li>"}</ul>`;
+    pageBody.querySelectorAll("[data-build]").forEach((b) => b.addEventListener("click", () => renderBuilds(b.dataset.build)));
+  } catch (e) { pageBody.innerHTML = `<div class="notice error">${esc(e.message)}</div>`; }
+}
+function renderGuides() {
+  const start = ["Termina el tutorial y empieza en una ciudad real.", "Aprende en zonas azules y amarillas. En rojas y negras puedes perder lo que llevas.", "Nunca salgas con más de lo que puedas permitirte perder.", "Elige una o dos armas y sube su especialización antes de cambiar.", "Recolectar es una forma sencilla de ganar tu primera plata.", "Busca un gremio que ayude a novatos."];
+  const videos = [["Principiantes", "guia principiantes"], ["Transporte", "guia transporte de recursos"], ["Refinamiento", "guia refinar"], ["Crafteo", "guia crafteo"], ["Corazones de facción", "guia transporte de corazones faccion"], ["Builds PvP", "builds pvp"]];
+  pageBody.innerHTML = `<section class="section-block"><h3>Primeros pasos</h3><ol>${start.map((t) => `<li>${t}</li>`).join("")}</ol></section><section class="section-block"><h3>Videos en YouTube</h3><p class="inline-note">Cada botón abre una búsqueda ordenada por YouTube.</p><div class="chips">${videos.map(([label, q]) => `<a class="chip" target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query=${encodeURIComponent("Albion Online " + q)}">▶ ${label}</a>`).join("")}</div></section>`;
+}

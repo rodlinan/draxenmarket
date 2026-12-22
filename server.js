@@ -259,6 +259,21 @@ async function handleApi(req, res, url) {
     while (priceCache.size > 40) priceCache.delete(priceCache.keys().next().value);
     return respond(res, 200, body);
   }
+  if (url.pathname === "/api/feed") {
+    const type = url.searchParams.get("type") === "battles" ? "battles" : "events";
+    const hit = priceCache.get(`feed:${type}`);
+    if (hit && Date.now() - hit.time < 60000) return respond(res, 200, hit.body);
+    const query = type === "battles" ? "battles?limit=30&sort=recent" : "events?limit=51";
+    try {
+      const rows = await getJson(`https://gameinfo.albiononline.com/api/gameinfo/${query}`, 20000);
+      const body = { rows: Array.isArray(rows) ? rows : [], fetchedAt: new Date().toISOString() };
+      priceCache.set(`feed:${type}`, { time: Date.now(), body });
+      return respond(res, 200, body);
+    } catch (e) {
+      if (hit) return respond(res, 200, hit.body);
+      return respond(res, 502, { error: `La API de Albion no respondió: ${e.message}` });
+    }
+  }
   if (url.pathname === "/api/world") {
     const data = await getWorldData(url.searchParams.get("refresh") === "1");
     return respond(res, 200, data);

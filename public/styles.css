@@ -20,7 +20,7 @@ tr.best-buy td:first-child,tr.best-sell td:first-child{color:var(--white);font-w
 .guild-logo-image{display:block;width:calc(100% - 12px);height:84px;object-fit:contain;margin:0 6px 18px}
 @media(max-width:650px){.guild-logo-image{height:50px;margin:0 6px 8px}}
 
-body,.item-view{background:radial-gradient(circle at 15% 0%,#3a0d12 0,transparent 45%),linear-gradient(160deg,#111722,#08090c 70%) fixed}
+body{background:radial-gradient(circle at 15% 0%,#3a0d12 0,transparent 45%),linear-gradient(160deg,#111722,#08090c 70%) fixed}
 .product-panel,.item-card,.section-block .notice{background:linear-gradient(145deg,#1c2130,#121319);border-color:#3b3440}
 .item-card:hover{border-color:#ddb85a;transform:translateY(-2px)}
 .item-view>:not(#detail-market){display:none}
@@ -55,3 +55,13 @@ body{background:radial-gradient(circle at 85% 10%,#14244a 0,transparent 40%),rad
 .button{border-radius:8px}.button-primary{background:linear-gradient(135deg,#c22b39,#6e101b);border:1px solid #d9b56b88;box-shadow:0 6px 18px #c22b3944}
 .input,.select{background:#0d1020;border:1px solid #2d3656;border-radius:8px;color:#fff}.input:focus,.select:focus{border-color:#d9b56b}
 .welcome-screen{background:radial-gradient(circle at 50% 30%,#3d0d17,#0b1026 55%,#040406)}
+
+.feed-list{list-style:none;padding:0}.feed{display:grid;grid-template-columns:44px 1fr 24px 1fr 1fr;gap:10px;align-items:center;padding:12px;margin-bottom:8px;border-radius:12px;border:1px solid #2d3656;background:linear-gradient(120deg,#2a0f17,#141b33)}
+.feed.battle{display:block}.feed small{display:block;color:var(--muted)}.rank{font:800 22px var(--font-display);color:#d9b56b}
+@media(max-width:700px){.feed{grid-template-columns:44px 1fr}}
+
+.build{padding:12px;margin-bottom:8px;border-radius:12px;border:1px solid #2d3656;background:linear-gradient(120deg,#2a0f17,#141b33)}
+.build>div{display:flex;flex-wrap:wrap;gap:8px}.build figure{margin:0;width:78px;text-align:center;font-size:11px}.build img{width:70px;height:70px}
+a.chip{text-decoration:none}
+.product-panel,.section-block,#page-body,.main-content{min-width:0;max-width:100%}.product-panel{overflow-x:auto}.item-screen>*{min-width:0}
+#page-body .product-controls,#page-body .form-actions{flex-wrap:wrap}#page-body .field,#page-body .select,#page-body .input{min-width:0;max-width:100%}#page-body .product-header{flex-wrap:wrap}#page-body .section-title{flex-wrap:wrap}.main-content{overflow-x:clip}
