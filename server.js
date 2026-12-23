@@ -137,6 +137,7 @@ async function getWorldData(force = false) {
       const size = String(c["@size"] || "0 0").split(/\s+/).map(Number);
       return {
         id: c["@id"], name: c["@displayname"] || c["@id"], type: c["@type"], zone: zoneKind(c["@type"]),
+        w: c["@worldmapposition"] ? String(c["@worldmapposition"]).split(/\s+/).map(Number) : null,
         x: (origin[0] || 0) + (size[0] || 0) / 2,
         y: (origin[1] || 0) + (size[1] || 0) / 2
       };
@@ -154,7 +155,7 @@ async function getWorldData(force = false) {
         if (edgeKeys.has(key)) continue;
         edgeKeys.add(key);
         const a = coord.get(from), b = coord.get(to);
-        const distance = Math.hypot(a.x - b.x, a.y - b.y);
+        const distance = a.w && b.w ? Math.hypot(a.w[0] - b.w[0], a.w[1] - b.w[1]) : 50;
         edges.push({ from, to, distance: Math.max(1, distance) });
       }
     }
@@ -265,7 +266,15 @@ async function handleApi(req, res, url) {
     if (hit && Date.now() - hit.time < 60000) return respond(res, 200, hit.body);
     const query = type === "battles" ? "battles?limit=30&sort=recent" : "events?limit=51";
     try {
-      const rows = await getJson(`https://gameinfo.albiononline.com/api/gameinfo/${query}`, 20000);
+      const base = "https://gameinfo.albiononline.com/api/gameinfo/";
+      let rows;
+      if (type === "battles") rows = await getJson(base + query, 20000);
+      else {
+        const pages = await Promise.allSettled([0, 51, 102, 153, 204, 255].map((offset) => getJson(`${base}${query}&offset=${offset}`, 20000)));
+        const ok = pages.filter((p) => p.status === "fulfilled" && Array.isArray(p.value));
+        if (!ok.length) throw new Error("sin respuesta");
+        rows = [...new Map(ok.flatMap((p) => p.value).map((r) => [r.EventId, r])).values()];
+      }
       const body = { rows: Array.isArray(rows) ? rows : [], fetchedAt: new Date().toISOString() };
       priceCache.set(`feed:${type}`, { time: Date.now(), body });
       return respond(res, 200, body);

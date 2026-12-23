@@ -440,25 +440,65 @@ function calculateRoutes() {
   }
   drawMap(current);
 }
+let mapCache = null, mapView = null;
+function mapLayout(world) {
+  if (mapCache?.world === world) return mapCache;
+  const linked = new Set(world.edges.flatMap((e) => [e.from, e.to]));
+  const open = world.nodes.filter((n) => linked.has(n.id) && /^(OPENPVP|SAFEAREA|STARTINGCITY|PASSAGE|PLAYERCITY)/.test(n.type) && !/NOFURNITURE|HALL_OF_FAME|SMUGGLERSDEN/.test(n.type));
+  const pos = new Map();
+  const put = (n, x, y) => pos.set(n.id, { x, y, black: n.zone === "black", fixed: n.zone === "city" });
+  open.filter((n) => n.w).forEach((n) => put(n, n.w[0] * 9, -n.w[1] * 9));
+  for (let pass = 0; pass < 3; pass++) for (const n of open) {
+    if (pos.has(n.id)) continue;
+    const near = world.edges.filter((e) => e.from === n.id || e.to === n.id).map((e) => pos.get(e.from === n.id ? e.to : e.from)).filter(Boolean);
+    if (near.length) put(n, near.reduce((t, p) => t + p.x, 0) / near.length + 25, near.reduce((t, p) => t + p.y, 0) / near.length + 25);
+  }
+  const nodes = open.filter((n) => pos.has(n.id));
+  const edges = world.edges.filter((e) => pos.has(e.from) && pos.has(e.to));
+  return (mapCache = { world, nodes, edges, pos });
+}
+function fitMap(points) {
+  const xs = points.map((p) => p.x), ys = points.map((p) => p.y);
+  const w = Math.max(500, Math.max(...xs) - Math.min(...xs) + 200), h = Math.max(400, Math.max(...ys) - Math.min(...ys) + 200);
+  mapView = { x: (Math.min(...xs) + Math.max(...xs) - w) / 2, y: (Math.min(...ys) + Math.max(...ys) - h) / 2, w, h };
+}
+function applyView() {
+  const svg = document.querySelector("#map-stage svg"); if (!svg) return;
+  svg.setAttribute("viewBox", `${mapView.x} ${mapView.y} ${mapView.w} ${mapView.h}`);
+  const unit = mapView.w / (svg.clientWidth || 900);
+  svg.style.setProperty("--label", `${12 * unit}px`); svg.style.setProperty("--halo", `${3 * unit}px`);
+  svg.classList.toggle("names", unit < 1.5);
+}
+function zoomMap(factor, cx = mapView.x + mapView.w / 2, cy = mapView.y + mapView.h / 2) {
+  const w = Math.max(250, Math.min(12000, mapView.w * factor)); factor = w / mapView.w;
+  mapView = { x: cx - (cx - mapView.x) * factor, y: cy - (cy - mapView.y) * factor, w, h: mapView.h * factor }; applyView();
+}
 function drawMap(selectedPath) {
   const stage = document.querySelector("#map-stage"); if (!stage || !state.world) return;
-  const nodes = state.world.nodes; const xs = nodes.map((n) => n.x), ys = nodes.map((n) => n.y);
-  const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
-  const pad = 24, width = 1000, height = 640;
-  const sx = (width - 2 * pad) / Math.max(1, maxX - minX), sy = (height - 2 * pad) / Math.max(1, maxY - minY), scale = Math.min(sx, sy);
-  const x = (v) => pad + (v - minX) * scale + ((width - 2 * pad) - (maxX - minX) * scale) / 2;
-  const y = (v) => pad + (v - minY) * scale + ((height - 2 * pad) - (maxY - minY) * scale) / 2;
-  const nodeMap = new Map(nodes.map((n) => [n.id, n]));
-  const pathSet = new Set();
-  if (selectedPath) for (let i = 0; i < selectedPath.path.length - 1; i++) pathSet.add([selectedPath.path[i].id, selectedPath.path[i + 1].id].sort().join("|"));
-  const lines = state.world.edges.map((edge) => { const a = nodeMap.get(edge.from), b = nodeMap.get(edge.to); if (!a || !b) return ""; const selected = pathSet.has([edge.from, edge.to].sort().join("|")); return `<line x1="${x(a.x).toFixed(1)}" y1="${y(a.y).toFixed(1)}" x2="${x(b.x).toFixed(1)}" y2="${y(b.y).toFixed(1)}" stroke="${selected ? "#e3343a" : "#363636"}" stroke-width="${selected ? 2.2 : .55}" opacity="${selected ? .95 : .38}"/>`; }).join("");
-  const routeIds = new Set(selectedPath?.path.map((n) => n.id) || []);
-  const circles = nodes.map((n) => {
-    const selected = routeIds.has(n.id); const city = n.type.startsWith("PLAYERCITY_"); const radius = selected ? 4.3 : city ? 3.2 : 1.45;
-    const label = state.routeZoom >= 3 || selected || ["Bridgewatch", "Martlock", "Thetford", "Fort Sterling", "Lymhurst", "Caerleon", "Brecilien", "Arthur's Rest", "Merlyn's Rest", "Morgana's Rest"].includes(n.name);
-    return `<circle cx="${x(n.x).toFixed(1)}" cy="${y(n.y).toFixed(1)}" r="${radius}" fill="${routeColors(n.zone)}" stroke="${selected ? "#fff" : "#111"}" stroke-width="${selected ? 1.2 : .45}"><title>${esc(n.name)} · ${zoneLabel(n.zone)}</title></circle>${label ? `<text x="${(x(n.x) + 5).toFixed(1)}" y="${(y(n.y) - 4).toFixed(1)}" fill="${selected ? "#fff" : "#aaa"}" font-size="${(selected ? 12 : 9) / Math.sqrt(state.routeZoom)}" font-family="Arial">${esc(n.name)}</text>` : ""}`;
-  }).join("");
-  stage.innerHTML = `<div style="overflow:auto;max-height:70vh"><svg class="world-map" style="width:${state.routeZoom * 100}%;max-width:none;height:auto" viewBox="0 0 ${width} ${height}" role="img" aria-label="Mapa del mundo de Albion Online basado en posiciones y conexiones de ao-data"><g id="map-content">${lines}${circles}</g></svg></div><div class="map-legend">${[["blue", "Zona azul"], ["yellow", "Zona amarilla"], ["red", "Zona roja"], ["black", "Zona negra"], ["city", "Ciudad"]].map(([z, label]) => `<span class="legend-item"><span class="legend-dot" style="background:${routeColors(z)}"></span>${label}</span>`).join("")}</div>`;
+  const { nodes, edges, pos } = mapLayout(state.world);
+  const path = (selectedPath?.path || []).filter((n) => pos.has(n.id));
+  const onPath = new Set(path.map((n) => n.id)), ends = new Set([path[0]?.id, path.at(-1)?.id]);
+  const lines = edges.map((e) => { const a = pos.get(e.from), b = pos.get(e.to); return Math.hypot(a.x - b.x, a.y - b.y) < 900 ? `<line x1="${a.x.toFixed()}" y1="${a.y.toFixed()}" x2="${b.x.toFixed()}" y2="${b.y.toFixed()}"/>` : ""; }).join("");
+  const route = path.length ? `<polyline class="route-line" points="${path.map((n) => `${pos.get(n.id).x.toFixed()},${pos.get(n.id).y.toFixed()}`).join(" ")}"/>` : "";
+  const dots = nodes.map((n) => { const p = pos.get(n.id), big = p.fixed || n.zone === "city"; return `<g class="node${big ? " major" : ""}${onPath.has(n.id) ? " on" : ""}" data-node="${esc(n.id)}" transform="translate(${p.x.toFixed()} ${p.y.toFixed()})"><title>${esc(n.name)}</title><circle r="${ends.has(n.id) ? 44 : big ? 36 : 24}" fill="${routeColors(n.zone)}"/><text y="-32">${esc(n.name)}</text></g>`; }).join("");
+  stage.innerHTML = `<div class="map-tools"><button type="button" class="chip" data-map="in">＋ Agrandar</button><button type="button" class="chip" data-map="out">－ Reducir</button><button type="button" class="chip" data-map="all">Ver todo</button><button type="button" class="chip" data-map="full">⛶ Pantalla completa</button></div><svg class="world-map2" role="img" aria-label="Mapa de rutas de Albion">${lines}${route}${dots}</svg><p class="inline-note">Arrastra para moverte. Toca una zona para elegir el origen y otra para el destino. Posiciones tomadas de los archivos del juego.</p><div class="map-legend">${[["blue", "Zona azul"], ["yellow", "Zona amarilla"], ["red", "Zona roja"], ["black", "Zona negra"], ["city", "Ciudad"]].map(([z, l]) => `<span><i style="background:${routeColors(z)}"></i>${l}</span>`).join("")}<span><i style="background:#35f2e0"></i>Tu ruta</span></div>`;
+  if (path.length) fitMap(path.map((n) => pos.get(n.id))); else fitMap([...pos.values()]);
+  applyView();
+  const svg = stage.querySelector("svg");
+  const toMap = (e) => new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM().inverse());
+  let drag = null;
+  svg.addEventListener("wheel", (e) => { e.preventDefault(); const p = toMap(e); zoomMap(e.deltaY < 0 ? .8 : 1.25, p.x, p.y); }, { passive: false });
+  svg.addEventListener("pointerdown", (e) => { drag = { x: e.clientX, y: e.clientY, moved: 0, node: e.target.closest("[data-node]")?.dataset.node }; svg.setPointerCapture(e.pointerId); });
+  svg.addEventListener("pointermove", (e) => { if (!drag) return; const k = 1 / svg.getScreenCTM().a, dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.moved += Math.abs(dx) + Math.abs(dy); drag.x = e.clientX; drag.y = e.clientY; mapView.x -= dx * k; mapView.y -= dy * k; applyView(); });
+  svg.addEventListener("pointerup", () => {
+    if (drag?.node && drag.moved < 6) {
+      const o = document.querySelector("#route-origin"); const d = [...document.querySelectorAll("select[id^=route-]")].find((x) => x !== o);
+      if (!o.value || d.value) { o.value = drag.node; d.value = ""; svg.querySelectorAll(".node.on").forEach((x) => x.classList.remove("on")); svg.querySelector(".route-line")?.remove(); svg.querySelector(`[data-node="${drag.node}"]`).classList.add("on"); }
+      else { d.value = drag.node; calculateRoutes(); }
+    }
+    drag = null;
+  });
+  stage.querySelector(".map-tools").addEventListener("click", (e) => { const a = e.target.dataset.map; if (a === "in") zoomMap(.65); if (a === "out") zoomMap(1.5); if (a === "all") { fitMap([...pos.values()]); applyView(); } if (a === "full") { if (document.fullscreenElement) document.exitFullscreen(); else stage.requestFullscreen?.(); } });
 }
 
 mainContent.addEventListener("click", async (event) => {
@@ -479,7 +519,6 @@ mainContent.addEventListener("click", async (event) => {
   if (action === "transport-calc") await consultTransport(route);
   if (action === "route-calc") calculateRoutes();
   if (action === "route-mode") { state.routeMode = button.dataset.mode; calculateRoutes(); }
-  if (action === "zoom-in" || action === "zoom-out") { state.routeZoom = Math.max(1, Math.min(8, state.routeZoom + (action === "zoom-in" ? 1 : -1))); drawMap(state.routes?.[state.routeMode]); }
   if (action === "ai-select") {
     const id = button.dataset.id; const enchant = Number(button.dataset.enchant || 0);
     try { const result = await api(`/api/catalog?q=${encodeURIComponent(id)}&limit=3`); const item = result.results.find((x) => x.id === id); if (!item) throw new Error("Objeto no localizado"); await answerPrice(item, enchant); }
@@ -527,14 +566,16 @@ async function renderFeed(route, silent = false) {
     const when = (d) => esc(new Date(d).toLocaleString("es-419"));
     let cards;
     if (route === "kills") {
-      cards = [...data.rows].sort((a, b) => b.TotalVictimKillFame - a.TotalVictimKillFame).map((k, i) => `<li class="feed"><span class="rank">#${i + 1}</span><div>${who(k.Killer)}</div><span>⚔</span><div>${who(k.Victim)}</div><div><b>${fmt(k.TotalVictimKillFame || 0)} fama</b><small>${when(k.TimeStamp)}</small></div></li>`);
+      const gear = (p) => [["Arma", "MainHand"], ["Secundaria", "OffHand"], ["Cabeza", "Head"], ["Pecho", "Armor"], ["Pies", "Shoes"], ["Capa", "Cape"], ["Comida", "Food"], ["Poción", "Potion"]].filter(([, k]) => p.Equipment?.[k]).map(([label, k]) => { const t = p.Equipment[k].Type; return `<figure><img src="${esc(idImage(t))}" alt="${esc(t)}" title="${esc(t)}" loading="lazy"><figcaption>${label}<br>T${esc(t.match(/^T(\d)/)?.[1] || "?")}.${esc(t.split("@")[1] || "0")}</figcaption></figure>`; }).join("") || "<small>Sin equipo registrado</small>";
+      const side = (p, tag) => `<div class="side"><em>${tag}</em>${who(p)}<div class="gear">${gear(p)}</div></div>`;
+      cards = duels(data.rows).map((k, i) => `<li class="build"><span class="rank">#${i + 1}</span> <b>${fmt(k.TotalVictimKillFame)} fama</b> <small>${when(k.TimeStamp)}</small><div class="duel">${side(k.Killer, "Ganó")}${side(k.Victim, "Murió")}</div></li>`);
     } else {
       cards = [...data.rows].sort((a, b) => Object.keys(b.players || {}).length - Object.keys(a.players || {}).length).map((b) => {
         const guilds = Object.values(b.guilds || {}).sort((x, y) => y.killFame - x.killFame).slice(0, 4).map((g) => `${esc(g.name)} (${g.kills}/${g.deaths})`).join(" · ");
         return `<li class="feed battle"><div><b>${Object.keys(b.players || {}).length} jugadores · ${b.totalKills || 0} muertes · ${fmt(b.totalFame || 0)} fama</b><small>${when(b.startTime)}</small><small>${guilds || "Sin gremios"} — kills/muertes</small></div></li>`;
       });
     }
-    pageBody.innerHTML = `<p class="inline-note">${route === "kills" ? "Ranking de las kills más recientes, ordenadas por fama." : "Batallas recientes, ordenadas por cantidad de jugadores."} Se actualiza cada minuto. Fuente: API pública de Albion (West). Consultado: ${when(data.fetchedAt)}</p><ul class="feed-list">${cards.join("") || "<li>Sin datos por ahora.</li>"}</ul>`;
+    pageBody.innerHTML = `<p class="inline-note">${route === "kills" ? "Duelos 1v1 recientes: ambos con IP 1100 o más y al menos 50.000 de fama, ordenados por fama." : "Batallas recientes, ordenadas por cantidad de jugadores."} Se actualiza cada minuto. Fuente: API pública de Albion (West). Consultado: ${when(data.fetchedAt)}</p><ul class="feed-list">${cards.join("") || "<li>Sin datos por ahora.</li>"}</ul>`;
   } catch (e) {
     if (!silent) pageBody.innerHTML = `<div class="notice error">${esc(e.message)}</div>`;
   }
@@ -561,4 +602,8 @@ function renderGuides() {
   const start = ["Termina el tutorial y empieza en una ciudad real.", "Aprende en zonas azules y amarillas. En rojas y negras puedes perder lo que llevas.", "Nunca salgas con más de lo que puedas permitirte perder.", "Elige una o dos armas y sube su especialización antes de cambiar.", "Recolectar es una forma sencilla de ganar tu primera plata.", "Busca un gremio que ayude a novatos."];
   const videos = [["Principiantes", "guia principiantes"], ["Transporte", "guia transporte de recursos"], ["Refinamiento", "guia refinar"], ["Crafteo", "guia crafteo"], ["Corazones de facción", "guia transporte de corazones faccion"], ["Builds PvP", "builds pvp"]];
   pageBody.innerHTML = `<section class="section-block"><h3>Primeros pasos</h3><ol>${start.map((t) => `<li>${t}</li>`).join("")}</ol></section><section class="section-block"><h3>Videos en YouTube</h3><p class="inline-note">Cada botón abre una búsqueda ordenada por YouTube.</p><div class="chips">${videos.map(([label, q]) => `<a class="chip" target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query=${encodeURIComponent("Albion Online " + q)}">▶ ${label}</a>`).join("")}</div></section>`;
+}
+
+function duels(rows) {
+  return rows.filter((k) => k.numberOfParticipants === 1 && (k.groupMemberCount || 1) === 1 && k.Killer?.AverageItemPower >= 1100 && k.Victim?.AverageItemPower >= 1100 && k.TotalVictimKillFame >= 50000).sort((a, b) => b.TotalVictimKillFame - a.TotalVictimKillFame);
 }
